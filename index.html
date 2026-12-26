@@ -1,0 +1,1846 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AQUA SPLASH: ZOMBIE MELTDOWN</title>
+    <style>
+        /* ==========================================================================
+           BASE & RESET STYLES
+           ========================================================================== */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #070d14;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            color: #eaf6ff;
+            touch-action: none; /* Prevent mobile pull-to-refresh / pinch-zoom */
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+
+        /* ==========================================================================
+           HUD OVERLAY
+           ========================================================================== */
+        #hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 12px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            pointer-events: none;
+            z-index: 10;
+            gap: 10px;
+        }
+
+        .hud-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .hud-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .hud-pill {
+            background: rgba(10, 20, 32, 0.65);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(130, 215, 255, 0.25);
+            border-radius: 14px;
+            padding: 6px 12px;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 700;
+            font-size: 0.9rem;
+            letter-spacing: 0.4px;
+        }
+
+        .hud-label {
+            font-size: 0.68rem;
+            text-transform: uppercase;
+            color: #88b8d6;
+            letter-spacing: 1px;
+        }
+
+        .hud-value {
+            font-size: 1.05rem;
+            color: #ffffff;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .hud-value.green {
+            color: #6dff5e;
+            text-shadow: 0 0 10px rgba(109, 255, 94, 0.45);
+        }
+
+        .hud-value.aqua {
+            color: #7ee8ff;
+            text-shadow: 0 0 10px rgba(126, 232, 255, 0.45);
+        }
+
+        /* Health Hearts */
+        #health-container {
+            display: flex;
+            gap: 4px;
+            align-items: center;
+        }
+
+        .heart {
+            font-size: 1.1rem;
+            transition: transform 0.2s ease, opacity 0.2s ease;
+            filter: drop-shadow(0 0 6px rgba(255, 70, 100, 0.5));
+        }
+
+        .heart.lost {
+            opacity: 0.22;
+            filter: grayscale(1);
+            transform: scale(0.85);
+        }
+
+        /* Water Gauge */
+        .water-bar-wrap {
+            width: 90px;
+            height: 10px;
+            background: rgba(255, 255, 255, 0.12);
+            border-radius: 99px;
+            overflow: hidden;
+            border: 1px solid rgba(160, 230, 255, 0.35);
+        }
+
+        #water-bar-fill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #38bdf8, #a5f3fc);
+            border-radius: 99px;
+            transition: width 0.08s linear;
+            box-shadow: 0 0 10px rgba(125, 211, 252, 0.7);
+        }
+
+        /* Interactive HUD Buttons */
+        .hud-btn {
+            pointer-events: auto;
+            background: rgba(14, 28, 44, 0.75);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(140, 220, 255, 0.35);
+            color: #e6f7ff;
+            border-radius: 12px;
+            padding: 8px 12px;
+            font-size: 0.85rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.15s ease;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .hud-btn:hover {
+            background: rgba(26, 52, 78, 0.88);
+            box-shadow: 0 0 14px rgba(100, 220, 255, 0.35);
+        }
+
+        .hud-btn:active {
+            transform: scale(0.94);
+        }
+
+        .hud-btn.refill-btn {
+            background: linear-gradient(135deg, rgba(14, 116, 144, 0.85), rgba(6, 182, 212, 0.8));
+            border-color: rgba(165, 243, 252, 0.6);
+        }
+
+        /* ==========================================================================
+           MODAL OVERLAYS (START, PAUSE, GAME OVER)
+           ========================================================================== */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at center, rgba(8, 18, 28, 0.72) 0%, rgba(4, 9, 15, 0.9) 100%);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            z-index: 20;
+            padding: 20px;
+            transition: opacity 0.25s ease;
+        }
+
+        .overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .card {
+            width: 100%;
+            max-width: 460px;
+            background: linear-gradient(160deg, rgba(16, 30, 46, 0.92), rgba(9, 17, 28, 0.95));
+            border: 1px solid rgba(130, 220, 255, 0.32);
+            border-radius: 24px;
+            padding: 28px 24px;
+            text-align: center;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+        }
+
+        .title-badge {
+            display: inline-block;
+            padding: 5px 14px;
+            border-radius: 99px;
+            background: rgba(109, 255, 94, 0.14);
+            border: 1px solid rgba(109, 255, 94, 0.4);
+            color: #7dff70;
+            font-size: 0.75rem;
+            font-weight: 800;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            margin-bottom: 12px;
+        }
+
+        .game-title {
+            font-size: clamp(1.8rem, 5vw, 2.5rem);
+            font-weight: 900;
+            line-height: 1.08;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+            background: linear-gradient(180deg, #ffffff 0%, #9ceeff 55%, #56f07a 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 4px 16px rgba(80, 220, 255, 0.3));
+        }
+
+        .subtitle {
+            color: #a6c8de;
+            font-size: 0.95rem;
+            line-height: 1.45;
+            margin-bottom: 20px;
+        }
+
+        .controls-box {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(150, 220, 255, 0.16);
+            border-radius: 16px;
+            padding: 14px 16px;
+            margin-bottom: 22px;
+            text-align: left;
+            font-size: 0.86rem;
+            color: #cde6f5;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .controls-box div {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .ctrl-icon {
+            font-size: 1.1rem;
+            width: 24px;
+            text-align: center;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin-bottom: 22px;
+        }
+
+        .stat-item {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(150, 220, 255, 0.15);
+            border-radius: 14px;
+            padding: 12px 10px;
+        }
+
+        .stat-item .label {
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            color: #8ab4cf;
+            letter-spacing: 0.8px;
+            margin-bottom: 4px;
+        }
+
+        .stat-item .val {
+            font-size: 1.35rem;
+            font-weight: 800;
+            color: #fff;
+        }
+
+        .stat-item .val.green {
+            color: #72ff66;
+        }
+
+        .stat-item .val.aqua {
+            color: #7ee8ff;
+        }
+
+        .primary-btn {
+            width: 100%;
+            padding: 15px 24px;
+            border: none;
+            border-radius: 16px;
+            font-size: 1.1rem;
+            font-weight: 800;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: #04131c;
+            background: linear-gradient(135deg, #67e8f9 0%, #38bdf8 50%, #4ade80 100%);
+            cursor: pointer;
+            box-shadow: 0 8px 25px rgba(56, 189, 248, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.55);
+            transition: transform 0.14s ease, box-shadow 0.18s ease, filter 0.15s ease;
+        }
+
+        .primary-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 30px rgba(74, 222, 128, 0.5), inset 0 2px 0 rgba(255, 255, 255, 0.65);
+            filter: brightness(1.06);
+        }
+
+        .primary-btn:active {
+            transform: scale(0.97);
+        }
+
+        .secondary-btn {
+            margin-top: 10px;
+            width: 100%;
+            padding: 12px 20px;
+            border-radius: 14px;
+            border: 1px solid rgba(150, 220, 255, 0.3);
+            background: rgba(255, 255, 255, 0.06);
+            color: #d8f1ff;
+            font-size: 0.95rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+
+        .secondary-btn:hover {
+            background: rgba(255, 255, 255, 0.12);
+        }
+
+        /* Responsive tweaks for smaller mobile screens */
+        @media (max-width: 600px) {
+            #hud {
+                padding: 8px 10px;
+            }
+            .hud-pill {
+                padding: 5px 9px;
+                font-size: 0.8rem;
+            }
+            .hud-value {
+                font-size: 0.92rem;
+            }
+            .hud-btn {
+                padding: 7px 10px;
+                font-size: 0.78rem;
+            }
+            .water-bar-wrap {
+                width: 64px;
+            }
+            .card {
+                padding: 22px 18px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- HUD OVERLAY -->
+        <div id="hud">
+            <div class="hud-group">
+                <div class="hud-row">
+                    <div class="hud-pill">
+                        <span class="hud-label">Score</span>
+                        <span id="score-val" class="hud-value aqua">0</span>
+                    </div>
+                    <div class="hud-pill">
+                        <span class="hud-label">Wave</span>
+                        <span id="wave-val" class="hud-value green">1</span>
+                    </div>
+                </div>
+                <div class="hud-row">
+                    <div class="hud-pill">
+                        <div id="health-container" aria-label="Health"></div>
+                    </div>
+                    <div class="hud-pill">
+                        <span class="hud-label">H₂O</span>
+                        <div class="water-bar-wrap">
+                            <div id="water-bar-fill"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="hud-group" style="align-items: flex-end;">
+                <div class="hud-row">
+                    <button id="refill-btn" class="hud-btn refill-btn" title="Refill Water (R)">💧 Refill</button>
+                    <button id="mute-btn" class="hud-btn" title="Toggle Sound">🔊</button>
+                    <button id="pause-btn" class="hud-btn" title="Pause Game">⏸</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- START SCREEN -->
+        <div id="start-overlay" class="overlay">
+            <div class="card">
+                <div class="title-badge">2.5D Arcade Splash Defense</div>
+                <h1 class="game-title">AQUA SPLASH:<br>ZOMBIE MELTDOWN</h1>
+                <p class="subtitle">Blast shambling green zombies with crystal-clear water bursts. One splash melts them into glowing green slime!</p>
+                <div class="controls-box">
+                    <div><span class="ctrl-icon">🖱️</span><span><strong>Desktop:</strong> Move mouse to aim, click or hold to fire water bursts. Press <strong>R</strong> to instant-refill.</span></div>
+                    <div><span class="ctrl-icon">📱</span><span><strong>Mobile:</strong> Tap or drag anywhere on screen to aim &amp; splash zombies.</span></div>
+                    <div><span class="ctrl-icon">💧</span><span><strong>Tip:</strong> Water auto-refills quickly when you pause firing!</span></div>
+                </div>
+                <button id="start-btn" class="primary-btn">Play Now</button>
+            </div>
+        </div>
+
+        <!-- PAUSE SCREEN -->
+        <div id="pause-overlay" class="overlay hidden">
+            <div class="card">
+                <div class="title-badge">Game Paused</div>
+                <h2 class="game-title">TAKE A BREATHER</h2>
+                <p class="subtitle">Your water tank is pressurized and ready.</p>
+                <button id="resume-btn" class="primary-btn">Resume</button>
+                <button id="restart-from-pause-btn" class="secondary-btn">Restart Game</button>
+            </div>
+        </div>
+
+        <!-- GAME OVER SCREEN -->
+        <div id="gameover-overlay" class="overlay hidden">
+            <div class="card">
+                <div class="title-badge" style="color:#ff7b7b; border-color:rgba(255,123,123,0.4); background:rgba(255,80,80,0.12);">Overrun!</div>
+                <h2 class="game-title">GAME OVER</h2>
+                <p class="subtitle">The green horde reached the courtyard gate.</p>
+                <div class="stats-grid">
+                    <div class="stat-item">
+                        <div class="label">Final Score</div>
+                        <div id="go-score" class="val aqua">0</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="label">High Score</div>
+                        <div id="go-best" class="val">0</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="label">Zombies Melted</div>
+                        <div id="go-kills" class="val green">0</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="label">Best Combo</div>
+                        <div id="go-combo" class="val">0x</div>
+                    </div>
+                </div>
+                <button id="play-again-btn" class="primary-btn">Play Again</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (() => {
+        'use strict';
+
+        // =========================================================================
+        // 1. PROCEDURAL WEB AUDIO ENGINE (Zero External Files)
+        // =========================================================================
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.noiseBuffer = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        this.ctx = new AudioCtx();
+                        this.createNoiseBuffer();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+            }
+
+            createNoiseBuffer() {
+                if (!this.ctx) return;
+                const bufferSize = this.ctx.sampleRate * 0.6;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+                this.noiseBuffer = buffer;
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            // Realistic pressurized water burst / glass splash whoosh
+            playWaterSplash() {
+                if (this.muted || !this.ctx || !this.noiseBuffer) return;
+                const now = this.ctx.currentTime;
+
+                // Filtered noise whoosh
+                const src = this.ctx.createBufferSource();
+                src.buffer = this.noiseBuffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(1400, now);
+                filter.frequency.exponentialRampToValueAtTime(420, now + 0.16);
+                filter.Q.value = 1.4;
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.001, now);
+                gain.gain.linearRampToValueAtTime(0.24, now + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+
+                src.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                src.start(now);
+                src.stop(now + 0.2);
+
+                // Crisp water droplet blip
+                const osc = this.ctx.createOscillator();
+                const oscGain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(620 + Math.random() * 180, now);
+                osc.frequency.exponentialRampToValueAtTime(1250, now + 0.07);
+                oscGain.gain.setValueAtTime(0.06, now);
+                oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+                osc.connect(oscGain);
+                oscGain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.085);
+            }
+
+            // Wet bubbly green slime melt / splat sound
+            playZombieMelt(isBrute = false) {
+                if (this.muted || !this.ctx || !this.noiseBuffer) return;
+                const now = this.ctx.currentTime;
+
+                // Squelchy wet splat noise
+                const src = this.ctx.createBufferSource();
+                src.buffer = this.noiseBuffer;
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(isBrute ? 650 : 950, now);
+                filter.frequency.exponentialRampToValueAtTime(220, now + 0.25);
+                filter.Q.value = 3.2;
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.28, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+
+                src.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                src.start(now);
+                src.stop(now + 0.27);
+
+                // Bubbly slime pops
+                const popCount = isBrute ? 4 : 2;
+                for (let i = 0; i < popCount; i++) {
+                    const t = now + i * 0.045;
+                    const osc = this.ctx.createOscillator();
+                    const g = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    const baseFreq = (isBrute ? 180 : 280) + Math.random() * 220;
+                    osc.frequency.setValueAtTime(baseFreq, t);
+                    osc.frequency.exponentialRampToValueAtTime(baseFreq * 2.1, t + 0.06);
+                    g.gain.setValueAtTime(0.11, t);
+                    g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+                    osc.connect(g);
+                    g.connect(this.ctx.destination);
+                    osc.start(t);
+                    osc.stop(t + 0.075);
+                }
+            }
+
+            // Glass-water refill glug
+            playRefill() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const notes = [340, 440, 580];
+                notes.forEach((freq, idx) => {
+                    const t = now + idx * 0.065;
+                    const osc = this.ctx.createOscillator();
+                    const g = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, t);
+                    osc.frequency.exponentialRampToValueAtTime(freq * 1.45, t + 0.055);
+                    g.gain.setValueAtTime(0.1, t);
+                    g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+                    osc.connect(g);
+                    g.connect(this.ctx.destination);
+                    osc.start(t);
+                    osc.stop(t + 0.065);
+                });
+            }
+
+            // Damage thud when zombie reaches foreground
+            playDamage() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(140, now);
+                osc.frequency.exponentialRampToValueAtTime(42, now + 0.25);
+                g.gain.setValueAtTime(0.24, now);
+                g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+                osc.connect(g);
+                g.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            }
+        }
+
+        // =========================================================================
+        // 2. CANVAS & GAME STATE SETUP
+        // =========================================================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const sound = new SoundEngine();
+
+        // UI Elements
+        const scoreEl = document.getElementById('score-val');
+        const waveEl = document.getElementById('wave-val');
+        const healthContainer = document.getElementById('health-container');
+        const waterBarFill = document.getElementById('water-bar-fill');
+        const startOverlay = document.getElementById('start-overlay');
+        const pauseOverlay = document.getElementById('pause-overlay');
+        const gameoverOverlay = document.getElementById('gameover-overlay');
+        const goScoreEl = document.getElementById('go-score');
+        const goBestEl = document.getElementById('go-best');
+        const goKillsEl = document.getElementById('go-kills');
+        const goComboEl = document.getElementById('go-combo');
+        const muteBtn = document.getElementById('mute-btn');
+        const pauseBtn = document.getElementById('pause-btn');
+        const refillBtn = document.getElementById('refill-btn');
+
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        function resizeCanvas() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // Perspective helper: maps depth z in [0, 1] to screen Y & scale
+        function getHorizonY() {
+            return height * 0.36;
+        }
+        function getGroundBottomY() {
+            return height * 0.98;
+        }
+        function projectZToY(z) {
+            const horizon = getHorizonY();
+            const bottom = getGroundBottomY();
+            // Non-linear perspective curve for realistic 2.5D approach
+            const eased = Math.pow(Math.max(0, Math.min(1.15, z)), 1.45);
+            return horizon + (bottom - horizon) * eased;
+        }
+        function projectZToScale(z) {
+            return 0.24 + Math.pow(Math.max(0, z), 1.25) * 1.38;
+        }
+        function yToApproxZ(y) {
+            const horizon = getHorizonY();
+            const bottom = getGroundBottomY();
+            const t = Math.max(0.02, Math.min(1, (y - horizon) / (bottom - horizon)));
+            return Math.pow(t, 1 / 1.45);
+        }
+
+        // Core Game State
+        const state = {
+            mode: 'start', // 'start', 'playing', 'paused', 'gameover'
+            score: 0,
+            highScore: parseInt(localStorage.getItem('aqua_splash_highscore') || '0', 10),
+            wave: 1,
+            kills: 0,
+            combo: 0,
+            bestCombo: 0,
+            comboTimer: 0,
+            health: 5,
+            maxHealth: 5,
+            water: 100,
+            maxWater: 100,
+            fireCooldown: 0,
+            spawnTimer: 0,
+            waveTimer: 0,
+            time: 0,
+            shakeTime: 0,
+            shakeIntensity: 0,
+            damageFlash: 0,
+            // Aim & Gun State
+            pointerX: width * 0.5,
+            pointerY: height * 0.5,
+            isFiring: false,
+            gunAngle: 0,
+            gunRecoil: 0,
+            tankSlosh: 0,
+            tankSloshVel: 0,
+            // Entities
+            zombies: [],
+            waterDrops: [],
+            greenParticles: [],
+            puddles: [],
+            splashRings: [],
+            popups: [],
+            lensDrops: [],
+            tankBubbles: []
+        };
+
+        // Pre-populate tiny bubbles inside the transparent water tank
+        for (let i = 0; i < 14; i++) {
+            state.tankBubbles.push({
+                x: (Math.random() - 0.5) * 34,
+                y: Math.random(),
+                r: 1.2 + Math.random() * 2.2,
+                speed: 0.25 + Math.random() * 0.45
+            });
+        }
+
+        // =========================================================================
+        // 3. ENTITY SPAWNERS & MECHANICS
+        // =========================================================================
+        function resetGame() {
+            state.score = 0;
+            state.wave = 1;
+            state.kills = 0;
+            state.combo = 0;
+            state.bestCombo = 0;
+            state.comboTimer = 0;
+            state.health = state.maxHealth;
+            state.water = state.maxWater;
+            state.fireCooldown = 0;
+            state.spawnTimer = 0.6;
+            state.waveTimer = 0;
+            state.shakeTime = 0;
+            state.damageFlash = 0;
+            state.zombies = [];
+            state.waterDrops = [];
+            state.greenParticles = [];
+            state.puddles = [];
+            state.splashRings = [];
+            state.popups = [];
+            state.lensDrops = [];
+            updateHUD();
+        }
+
+        function updateHUD() {
+            scoreEl.textContent = state.score.toLocaleString();
+            waveEl.textContent = state.wave;
+            waterBarFill.style.width = `${Math.max(0, Math.min(100, (state.water / state.maxWater) * 100))}%`;
+
+            // Rebuild hearts cleanly
+            let heartsHTML = '';
+            for (let i = 0; i < state.maxHealth; i++) {
+                heartsHTML += `<span class="heart ${i >= state.health ? 'lost' : ''}">❤️</span>`;
+            }
+            healthContainer.innerHTML = heartsHTML;
+        }
+
+        function spawnZombie() {
+            const rand = Math.random();
+            let type = 'walker';
+            if (state.wave >= 2 && rand > 0.72) type = 'runner';
+            if (state.wave >= 3 && rand > 0.88) type = 'brute';
+
+            // Spawn along the horizon with slight horizontal spread
+            const laneNorm = (Math.random() - 0.5) * 1.45; // -0.725 to +0.725
+            const baseSpeed = type === 'runner' ? 0.145 : type === 'brute' ? 0.068 : 0.095;
+            const waveSpeedBoost = Math.min(0.08, (state.wave - 1) * 0.011);
+
+            state.zombies.push({
+                id: Math.random(),
+                type,
+                laneNorm,
+                z: 0.02,
+                speed: baseSpeed + waveSpeedBoost + (Math.random() * 0.018),
+                phase: Math.random() * Math.PI * 2,
+                swayAmp: type === 'runner' ? 0.035 : 0.018,
+                scaleMod: type === 'brute' ? 1.38 : type === 'runner' ? 0.88 : 1.0,
+                skinHue: type === 'brute' ? 118 : type === 'runner' ? 92 : 104 + (Math.random() * 14 - 7),
+                alive: true
+            });
+        }
+
+        function getGunNozzlePos() {
+            const baseX = width * 0.5;
+            const baseY = height - Math.min(82, height * 0.11);
+            const recoilOffset = state.gunRecoil * 14;
+            const barrelLen = Math.min(118, height * 0.16) - recoilOffset;
+            return {
+                x: baseX + Math.sin(state.gunAngle) * barrelLen,
+                y: baseY - Math.cos(state.gunAngle) * barrelLen
+            };
+        }
+
+        function fireWaterBurst() {
+            if (state.water < 6) {
+                // Auto-prompt subtle refill feel
+                return;
+            }
+            state.water = Math.max(0, state.water - 7.5);
+            state.fireCooldown = 0.16;
+            state.gunRecoil = 1.0;
+            state.tankSloshVel += (Math.random() - 0.5) * 10 + 4;
+            sound.playWaterSplash();
+
+            const nozzle = getGunNozzlePos();
+            const targetX = state.pointerX;
+            const targetY = Math.max(getHorizonY() * 0.72, Math.min(height * 0.88, state.pointerY));
+            const targetZ = yToApproxZ(targetY);
+
+            // Launch a "glass-of-water" splash burst: 18-24 transparent droplets with arc & spread
+            const count = 20;
+            const travelTime = 0.24 + (1 - targetZ) * 0.22; // farther targets take slightly longer
+
+            for (let i = 0; i < count; i++) {
+                const spreadX = (Math.random() - 0.5) * (44 + (1 - targetZ) * 30);
+                const spreadY = (Math.random() - 0.5) * 32;
+                const destX = targetX + spreadX;
+                const destY = targetY + spreadY;
+
+                const gravity = 760;
+                const vx = (destX - nozzle.x) / travelTime;
+                const vy = (destY - nozzle.y - 0.5 * gravity * travelTime * travelTime) / travelTime;
+
+                state.waterDrops.push({
+                    x: nozzle.x + (Math.random() - 0.5) * 10,
+                    y: nozzle.y + (Math.random() - 0.5) * 8,
+                    vx,
+                    vy,
+                    gravity,
+                    z: 0.95,
+                    targetZ: Math.max(0.05, Math.min(0.98, targetZ + (Math.random() - 0.5) * 0.08)),
+                    age: 0,
+                    maxAge: travelTime * (0.92 + Math.random() * 0.22),
+                    radius: 4.5 + Math.random() * 6.5,
+                    isMist: i > 14
+                });
+            }
+
+            // Occasional realistic water droplet clinging to the camera lens
+            if (Math.random() < 0.22 && state.lensDrops.length < 7) {
+                state.lensDrops.push({
+                    x: width * (0.15 + Math.random() * 0.7),
+                    y: height * (0.15 + Math.random() * 0.55),
+                    r: 4 + Math.random() * 7,
+                    vy: 14 + Math.random() * 24,
+                    alpha: 0.75 + Math.random() * 0.2
+                });
+            }
+
+            updateHUD();
+        }
+
+        function triggerZombieMelt(zombie, screenX, screenY, scale) {
+            zombie.alive = false;
+            const isBrute = zombie.type === 'brute';
+
+            // Update combo & score
+            state.kills++;
+            state.combo++;
+            state.comboTimer = 2.2;
+            if (state.combo > state.bestCombo) state.bestCombo = state.combo;
+
+            const basePts = isBrute ? 250 : zombie.type === 'runner' ? 150 : 100;
+            const comboMult = Math.min(5, 1 + Math.floor((state.combo - 1) / 2) * 0.5);
+            const pts = Math.round(basePts * comboMult);
+            state.score += pts;
+
+            // Wave progression every 10 kills
+            const newWave = 1 + Math.floor(state.kills / 10);
+            if (newWave > state.wave) {
+                state.wave = newWave;
+                spawnPopup(width * 0.5, height * 0.28, `WAVE ${state.wave}!`, '#7ee8ff', 1.35);
+            }
+
+            // Sound & screen micro-shake
+            sound.playZombieMelt(isBrute);
+            state.shakeTime = isBrute ? 0.22 : 0.12;
+            state.shakeIntensity = isBrute ? 7 : 3.5;
+
+            // Popup text
+            const label = isBrute ? `MEGA MELT! +${pts}` : state.combo >= 3 ? `${state.combo}x SPLASH! +${pts}` : `MELTED! +${pts}`;
+            spawnPopup(screenX, screenY - 55 * scale, label, '#7dff70', isBrute ? 1.25 : 1.0);
+
+            // Expanding green splash burst ring
+            state.splashRings.push({
+                x: screenX,
+                y: screenY - 35 * scale,
+                r: 12 * scale,
+                maxR: (isBrute ? 115 : 80) * scale,
+                alpha: 0.9,
+                color: 'green',
+                z: zombie.z
+            });
+
+            // 28-46 physics-driven vibrant green liquid droplets
+            const particleCount = isBrute ? 46 : 32;
+            for (let i = 0; i < particleCount; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = (90 + Math.random() * 290) * Math.max(0.55, scale);
+                const hue = 96 + Math.random() * 34; // lime to emerald green
+                state.greenParticles.push({
+                    x: screenX + (Math.random() - 0.5) * 32 * scale,
+                    y: screenY - (20 + Math.random() * 55) * scale,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - (110 + Math.random() * 140) * scale,
+                    gravity: 680 * Math.max(0.6, scale),
+                    r: (3.5 + Math.random() * (isBrute ? 10 : 7.5)) * Math.max(0.5, scale),
+                    hue,
+                    alpha: 0.95,
+                    life: 0.55 + Math.random() * 0.55,
+                    maxLife: 1.1,
+                    z: zombie.z
+                });
+            }
+
+            // Persistent fading green splatter puddle on the stone courtyard ground
+            state.puddles.push({
+                laneNorm: zombie.laneNorm,
+                z: zombie.z,
+                rx: (34 + Math.random() * 22) * (isBrute ? 1.4 : 1.0),
+                ry: (12 + Math.random() * 7) * (isBrute ? 1.4 : 1.0),
+                alpha: 0.82,
+                hue: 105 + Math.random() * 20,
+                blobs: Array.from({ length: 5 }, () => ({
+                    ox: (Math.random() - 0.5) * 1.4,
+                    oy: (Math.random() - 0.5) * 1.1,
+                    sr: 0.35 + Math.random() * 0.4
+                }))
+            });
+
+            updateHUD();
+        }
+
+        function spawnWaterGroundSplash(x, y, z) {
+            state.splashRings.push({
+                x,
+                y,
+                r: 4,
+                maxR: 26 * projectZToScale(z),
+                alpha: 0.65,
+                color: 'water',
+                z
+            });
+        }
+
+        function spawnPopup(x, y, text, color, scale = 1) {
+            state.popups.push({
+                x,
+                y,
+                text,
+                color,
+                scale,
+                age: 0,
+                maxAge: 0.85
+            });
+        }
+
+        function triggerPlayerDamage() {
+            state.health = Math.max(0, state.health - 1);
+            state.combo = 0;
+            state.damageFlash = 1.0;
+            state.shakeTime = 0.28;
+            state.shakeIntensity = 11;
+            sound.playDamage();
+            updateHUD();
+
+            if (state.health <= 0) {
+                endGame();
+            }
+        }
+
+        function endGame() {
+            state.mode = 'gameover';
+            state.isFiring = false;
+            if (state.score > state.highScore) {
+                state.highScore = state.score;
+                localStorage.setItem('aqua_splash_highscore', String(state.highScore));
+            }
+            goScoreEl.textContent = state.score.toLocaleString();
+            goBestEl.textContent = state.highScore.toLocaleString();
+            goKillsEl.textContent = state.kills;
+            goComboEl.textContent = `${state.bestCombo}x`;
+            gameoverOverlay.classList.remove('hidden');
+        }
+
+        // =========================================================================
+        // 4. UPDATE LOOP (60fps Delta-Time Clamped)
+        // =========================================================================
+        function update(dt) {
+            state.time += dt;
+
+            if (state.mode !== 'playing') return;
+
+            // Screen shake & damage flash decay
+            if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
+            if (state.damageFlash > 0) state.damageFlash = Math.max(0, state.damageFlash - dt * 2.4);
+
+            // Combo decay
+            if (state.combo > 0) {
+                state.comboTimer -= dt;
+                if (state.comboTimer <= 0) state.combo = 0;
+            }
+
+            // Smooth gun aiming toward pointer
+            const gunBaseX = width * 0.5;
+            const gunBaseY = height - Math.min(82, height * 0.11);
+            const targetAngle = Math.atan2(state.pointerX - gunBaseX, gunBaseY - state.pointerY);
+            const clampedAngle = Math.max(-1.05, Math.min(1.05, targetAngle));
+            const prevAngle = state.gunAngle;
+            state.gunAngle += (clampedAngle - state.gunAngle) * Math.min(1, dt * 18);
+
+            // Water tank sloshing spring physics
+            const angleDelta = (state.gunAngle - prevAngle) / Math.max(0.001, dt);
+            state.tankSloshVel += (-angleDelta * 0.35 - state.tankSlosh * 22 - state.tankSloshVel * 4.5) * dt;
+            state.tankSlosh += state.tankSloshVel * dt;
+            state.tankSlosh = Math.max(-0.55, Math.min(0.55, state.tankSlosh));
+
+            // Gun recoil decay
+            state.gunRecoil = Math.max(0, state.gunRecoil - dt * 6.5);
+
+            // Rising bubbles inside transparent tank
+            for (const b of state.tankBubbles) {
+                b.y -= b.speed * dt;
+                if (b.y < 0.05) {
+                    b.y = 0.98;
+                    b.x = (Math.random() - 0.5) * 34;
+                }
+            }
+
+            // Firing & auto-refill
+            if (state.fireCooldown > 0) state.fireCooldown -= dt;
+            if (state.isFiring && state.fireCooldown <= 0) {
+                fireWaterBurst();
+            } else if (!state.isFiring && state.water < state.maxWater) {
+                state.water = Math.min(state.maxWater, state.water + 34 * dt);
+                waterBarFill.style.width = `${(state.water / state.maxWater) * 100}%`;
+            }
+
+            // Spawn zombies
+            state.spawnTimer -= dt;
+            if (state.spawnTimer <= 0) {
+                spawnZombie();
+                const baseInterval = Math.max(0.52, 1.85 - (state.wave - 1) * 0.14);
+                state.spawnTimer = baseInterval * (0.75 + Math.random() * 0.5);
+            }
+
+            // Update zombies
+            for (let i = state.zombies.length - 1; i >= 0; i--) {
+                const zmb = state.zombies[i];
+                if (!zmb.alive) {
+                    state.zombies.splice(i, 1);
+                    continue;
+                }
+                zmb.z += zmb.speed * dt;
+                zmb.phase += dt * (zmb.type === 'runner' ? 11 : 6.2);
+
+                if (zmb.z >= 1.02) {
+                    state.zombies.splice(i, 1);
+                    triggerPlayerDamage();
+                }
+            }
+
+            // Update water droplets & check instant-kill collisions
+            for (let i = state.waterDrops.length - 1; i >= 0; i--) {
+                const d = state.waterDrops[i];
+                d.age += dt;
+                d.x += d.vx * dt;
+                d.y += d.vy * dt;
+                d.vy += d.gravity * dt;
+
+                const t = Math.min(1, d.age / d.maxAge);
+                d.z = 0.95 + (d.targetZ - 0.95) * t;
+
+                // Check collision against zombies (generous 2.5D hit check)
+                let hitZombie = false;
+                for (let j = state.zombies.length - 1; j >= 0; j--) {
+                    const zmb = state.zombies[j];
+                    if (!zmb.alive) continue;
+
+                    // Only collide when droplet is reasonably near the zombie's depth
+                    if (Math.abs(d.z - zmb.z) < 0.24) {
+                        const pos = getZombieScreenPos(zmb);
+                        const hitW = 36 * pos.scale;
+                        const hitH = 98 * pos.scale;
+                        if (
+                            d.x >= pos.x - hitW &&
+                            d.x <= pos.x + hitW &&
+                            d.y >= pos.y - hitH &&
+                            d.y <= pos.y + 8 * pos.scale
+                        ) {
+                            triggerZombieMelt(zmb, pos.x, pos.y, pos.scale);
+                            hitZombie = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (hitZombie) {
+                    state.waterDrops.splice(i, 1);
+                    continue;
+                }
+
+                if (d.age >= d.maxAge) {
+                    if (!d.isMist && Math.random() < 0.35) {
+                        spawnWaterGroundSplash(d.x, d.y, d.z);
+                    }
+                    state.waterDrops.splice(i, 1);
+                }
+            }
+
+            // Update green liquid splash particles
+            for (let i = state.greenParticles.length - 1; i >= 0; i--) {
+                const p = state.greenParticles[i];
+                p.life -= dt;
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vy += p.gravity * dt;
+                p.alpha = Math.max(0, p.life / p.maxLife);
+                if (p.life <= 0) state.greenParticles.splice(i, 1);
+            }
+
+            // Update splash rings
+            for (let i = state.splashRings.length - 1; i >= 0; i--) {
+                const r = state.splashRings[i];
+                r.r += (r.maxR - r.r) * Math.min(1, dt * 11);
+                r.alpha -= dt * 2.4;
+                if (r.alpha <= 0) state.splashRings.splice(i, 1);
+            }
+
+            // Fade green puddles slowly
+            for (let i = state.puddles.length - 1; i >= 0; i--) {
+                const pd = state.puddles[i];
+                pd.alpha -= dt * 0.065;
+                if (pd.alpha <= 0) state.puddles.splice(i, 1);
+            }
+
+            // Update popups
+            for (let i = state.popups.length - 1; i >= 0; i--) {
+                const pop = state.popups[i];
+                pop.age += dt;
+                pop.y -= 48 * dt;
+                if (pop.age >= pop.maxAge) state.popups.splice(i, 1);
+            }
+
+            // Update camera lens water droplets
+            for (let i = state.lensDrops.length - 1; i >= 0; i--) {
+                const ld = state.lensDrops[i];
+                ld.y += ld.vy * dt;
+                ld.alpha -= dt * 0.28;
+                if (ld.alpha <= 0 || ld.y > height) state.lensDrops.splice(i, 1);
+            }
+        }
+
+        function getZombieScreenPos(zmb) {
+            const scale = projectZToScale(zmb.z) * zmb.scaleMod;
+            const spreadWidth = width * (0.28 + zmb.z * 0.56);
+            const sway = Math.sin(zmb.phase) * zmb.swayAmp * width * zmb.z;
+            const x = width * 0.5 + zmb.laneNorm * spreadWidth * 0.5 + sway;
+            const y = projectZToY(zmb.z);
+            return { x, y, scale };
+        }
+
+        // =========================================================================
+        // 5. RENDERING ENGINE
+        // =========================================================================
+        function drawEnvironment() {
+            const horizon = getHorizonY();
+
+            // Dusk / Moonlit Sky Gradient
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, horizon);
+            skyGrad.addColorStop(0, '#060c16');
+            skyGrad.addColorStop(0.55, '#102033');
+            skyGrad.addColorStop(1, '#1b354a');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, width, horizon + 2);
+
+            // Subtle Moon & Atmospheric Glow
+            const moonX = width * 0.78;
+            const moonY = horizon * 0.36;
+            const moonGlow = ctx.createRadialGradient(moonX, moonY, 8, moonX, moonY, 130);
+            moonGlow.addColorStop(0, 'rgba(210, 240, 255, 0.35)');
+            moonGlow.addColorStop(0.4, 'rgba(130, 195, 235, 0.12)');
+            moonGlow.addColorStop(1, 'rgba(130, 195, 235, 0)');
+            ctx.fillStyle = moonGlow;
+            ctx.beginPath();
+            ctx.arc(moonX, moonY, 130, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#e8f7ff';
+            ctx.beginPath();
+            ctx.arc(moonX, moonY, 22, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Distant courtyard silhouettes (buildings & iron fence)
+            ctx.fillStyle = '#0b1622';
+            const bldCount = 9;
+            const bldW = width / bldCount;
+            for (let i = 0; i < bldCount; i++) {
+                const h = 35 + ((i * 53) % 75);
+                ctx.fillRect(i * bldW - 2, horizon - h, bldW + 4, h + 2);
+            }
+
+            // Stone Courtyard Ground Gradient
+            const groundGrad = ctx.createLinearGradient(0, horizon, 0, height);
+            groundGrad.addColorStop(0, '#13222e');
+            groundGrad.addColorStop(0.35, '#162430');
+            groundGrad.addColorStop(1, '#0b1219');
+            ctx.fillStyle = groundGrad;
+            ctx.fillRect(0, horizon, width, height - horizon);
+
+            // Perspective Courtyard Grid / Paving Lines
+            ctx.save();
+            ctx.strokeStyle = 'rgba(130, 190, 225, 0.11)';
+            ctx.lineWidth = 1.2;
+
+            // Converging vertical lines
+            const vanishX = width * 0.5;
+            for (let i = -6; i <= 6; i++) {
+                ctx.beginPath();
+                ctx.moveTo(vanishX + i * (width * 0.045), horizon);
+                ctx.lineTo(vanishX + i * (width * 0.24), height);
+                ctx.stroke();
+            }
+
+            // Horizontal depth lines
+            for (let step = 1; step <= 8; step++) {
+                const z = step / 8;
+                const y = projectZToY(z);
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(width, y);
+                ctx.stroke();
+            }
+            ctx.restore();
+
+            // Horizon Atmospheric Fog Band
+            const fogGrad = ctx.createLinearGradient(0, horizon - 45, 0, horizon + 65);
+            fogGrad.addColorStop(0, 'rgba(30, 62, 84, 0)');
+            fogGrad.addColorStop(0.5, 'rgba(42, 86, 112, 0.38)');
+            fogGrad.addColorStop(1, 'rgba(20, 38, 52, 0)');
+            ctx.fillStyle = fogGrad;
+            ctx.fillRect(0, horizon - 45, width, 110);
+        }
+
+        function drawPuddles() {
+            for (const pd of state.puddles) {
+                const scale = projectZToScale(pd.z);
+                const spreadWidth = width * (0.28 + pd.z * 0.56);
+                const x = width * 0.5 + pd.laneNorm * spreadWidth * 0.5;
+                const y = projectZToY(pd.z);
+
+                ctx.save();
+                ctx.globalAlpha = pd.alpha;
+                ctx.fillStyle = `hsla(${pd.hue}, 95%, 48%, 0.72)`;
+                ctx.shadowColor = `hsla(${pd.hue}, 100%, 55%, 0.65)`;
+                ctx.shadowBlur = 12 * scale;
+
+                ctx.beginPath();
+                ctx.ellipse(x, y, pd.rx * scale, pd.ry * scale, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Irregular splatter lobes
+                for (const b of pd.blobs) {
+                    ctx.beginPath();
+                    ctx.ellipse(
+                        x + b.ox * pd.rx * scale,
+                        y + b.oy * pd.ry * scale,
+                        pd.rx * b.sr * scale,
+                        pd.ry * b.sr * scale,
+                        0,
+                        0,
+                        Math.PI * 2
+                    );
+                    ctx.fill();
+                }
+
+                // Wet glossy highlight on green puddle
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = 'rgba(220, 255, 200, 0.45)';
+                ctx.beginPath();
+                ctx.ellipse(x - pd.rx * 0.22 * scale, y - pd.ry * 0.2 * scale, pd.rx * 0.35 * scale, pd.ry * 0.22 * scale, -0.15, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function drawZombie(zmb) {
+            const { x, y, scale } = getZombieScreenPos(zmb);
+            const bob = Math.abs(Math.sin(zmb.phase)) * 8 * scale;
+            const tilt = Math.sin(zmb.phase) * 0.08;
+            const h = zmb.skinHue;
+
+            ctx.save();
+            ctx.translate(x, y);
+
+            // Grounded shadow
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+            ctx.beginPath();
+            ctx.ellipse(0, 2 * scale, 26 * scale, 8 * scale, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.translate(0, -bob);
+            ctx.rotate(tilt);
+
+            const skinMain = `hsl(${h}, 62%, 44%)`;
+            const skinDark = `hsl(${h}, 58%, 27%)`;
+            const skinLight = `hsl(${h - 6}, 78%, 58%)`;
+
+            // Legs (tattered dark pants)
+            const legSwing = Math.sin(zmb.phase) * 7 * scale;
+            ctx.fillStyle = '#1d2624';
+            ctx.fillRect(-13 * scale, -34 * scale + legSwing * 0.5, 10 * scale, 34 * scale);
+            ctx.fillRect(3 * scale, -34 * scale - legSwing * 0.5, 10 * scale, 34 * scale);
+
+            // Torso (tattered dark shirt with green skin peeking)
+            ctx.fillStyle = '#24302b';
+            ctx.beginPath();
+            ctx.roundRect(-19 * scale, -72 * scale, 38 * scale, 42 * scale, 8 * scale);
+            ctx.fill();
+
+            // Tattered green rib/chest patch
+            ctx.fillStyle = skinDark;
+            ctx.beginPath();
+            ctx.ellipse(4 * scale, -54 * scale, 8 * scale, 6 * scale, 0.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Outstretched reaching green arms
+            const armWave = Math.cos(zmb.phase) * 6 * scale;
+            ctx.strokeStyle = skinMain;
+            ctx.lineWidth = 9 * scale;
+            ctx.lineCap = 'round';
+            // Left arm
+            ctx.beginPath();
+            ctx.moveTo(-17 * scale, -64 * scale);
+            ctx.lineTo(-32 * scale, -52 * scale + armWave);
+            ctx.lineTo(-27 * scale, -38 * scale + armWave);
+            ctx.stroke();
+            // Right arm
+            ctx.beginPath();
+            ctx.moveTo(17 * scale, -64 * scale);
+            ctx.lineTo(32 * scale, -50 * scale - armWave);
+            ctx.lineTo(26 * scale, -36 * scale - armWave);
+            ctx.stroke();
+
+            // Head (expressive mottled green)
+            const headGrad = ctx.createRadialGradient(-5 * scale, -96 * scale, 3 * scale, 0, -90 * scale, 22 * scale);
+            headGrad.addColorStop(0, skinLight);
+            headGrad.addColorStop(0.6, skinMain);
+            headGrad.addColorStop(1, skinDark);
+            ctx.fillStyle = headGrad;
+            ctx.beginPath();
+            ctx.ellipse(0, -90 * scale, 18 * scale, 20 * scale, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Recessed dark eye sockets
+            ctx.fillStyle = '#0c170e';
+            ctx.beginPath();
+            ctx.ellipse(-6.5 * scale, -93 * scale, 4.5 * scale, 3.6 * scale, -0.1, 0, Math.PI * 2);
+            ctx.ellipse(6.5 * scale, -93 * scale, 4.5 * scale, 3.6 * scale, 0.1, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Eerie glowing yellow-green eyes
+            ctx.fillStyle = '#d9ff4d';
+            ctx.shadowColor = '#b7ff2a';
+            ctx.shadowBlur = 8 * scale;
+            ctx.beginPath();
+            ctx.arc(-6.5 * scale, -93 * scale, 2.1 * scale, 0, Math.PI * 2);
+            ctx.arc(6.5 * scale, -93 * scale, 2.1 * scale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Jagged open mouth
+            ctx.fillStyle = '#121f13';
+            ctx.beginPath();
+            ctx.ellipse(0, -80 * scale, 8 * scale, 5.5 * scale, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Teeth
+            ctx.fillStyle = '#d8e8c8';
+            ctx.fillRect(-5 * scale, -84 * scale, 2.8 * scale, 3 * scale);
+            ctx.fillRect(1.5 * scale, -84 * scale, 2.8 * scale, 3 * scale);
+
+            ctx.restore();
+        }
+
+        // REALISTIC TRANSPARENT WATER DROPLET RENDERER
+        function drawWaterDroplet(d) {
+            const speed = Math.hypot(d.vx, d.vy);
+            const angle = Math.atan2(d.vy, d.vx);
+            const stretch = Math.min(2.1, 1 + speed / 950);
+            const r = d.radius * (0.55 + d.z * 0.65);
+
+            ctx.save();
+            ctx.translate(d.x, d.y);
+            ctx.rotate(angle);
+
+            // 1. Subtle dark refractive shadow at bottom edge
+            ctx.fillStyle = 'rgba(10, 35, 55, 0.24)';
+            ctx.beginPath();
+            ctx.ellipse(0, r * 0.22, r * stretch * 0.95, r * 0.85, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 2. Mostly clear translucent water body
+            const bodyGrad = ctx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.1, 0, 0, r * stretch);
+            bodyGrad.addColorStop(0, 'rgba(235, 250, 255, 0.34)');
+            bodyGrad.addColorStop(0.55, 'rgba(195, 238, 255, 0.18)');
+            bodyGrad.addColorStop(1, 'rgba(165, 228, 255, 0.38)');
+            ctx.fillStyle = bodyGrad;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, r * stretch, r, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 3. Crisp pale-aqua/white Fresnel rim outline
+            ctx.strokeStyle = 'rgba(215, 246, 255, 0.72)';
+            ctx.lineWidth = Math.max(1, r * 0.18);
+            ctx.stroke();
+
+            // 4. Bright curved white specular highlight on upper-left
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+            ctx.beginPath();
+            ctx.ellipse(-r * 0.32 * stretch, -r * 0.32, r * 0.34 * stretch, r * 0.18, -0.35, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        // WET GLOSSY GREEN LIQUID SPLASH PARTICLE RENDERER
+        function drawGreenParticle(p) {
+            ctx.save();
+            ctx.globalAlpha = p.alpha;
+            ctx.translate(p.x, p.y);
+
+            const grad = ctx.createRadialGradient(-p.r * 0.3, -p.r * 0.3, p.r * 0.1, 0, 0, p.r);
+            grad.addColorStop(0, `hsla(${p.hue - 10}, 100%, 72%, 0.95)`);
+            grad.addColorStop(0.65, `hsla(${p.hue}, 95%, 48%, 0.85)`);
+            grad.addColorStop(1, `hsla(${p.hue + 10}, 90%, 28%, 0.9)`);
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Wet specular highlight
+            ctx.fillStyle = 'rgba(240, 255, 230, 0.85)';
+            ctx.beginPath();
+            ctx.arc(-p.r * 0.32, -p.r * 0.32, p.r * 0.28, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function drawSplashRings() {
+            for (const r of state.splashRings) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, r.alpha);
+                ctx.strokeStyle = r.color === 'green' ? '#7dff70' : 'rgba(210, 245, 255, 0.85)';
+                ctx.lineWidth = r.color === 'green' ? 4 : 2;
+                ctx.beginPath();
+                ctx.ellipse(r.x, r.y, r.r, r.r * (r.color === 'water' ? 0.38 : 0.72), 0, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        // REALISTIC PRESSURIZED WATER GUN WITH TRANSPARENT WATER TANK
+        function drawWaterGun() {
+            const baseX = width * 0.5;
+            const baseY = height - Math.min(48, height * 0.06);
+            const scale = Math.min(1.15, Math.max(0.76, width / 920));
+            const idleBob = Math.sin(state.time * 2.4) * 3;
+            const recoilY = state.gunRecoil * 14;
+
+            ctx.save();
+            ctx.translate(baseX, baseY + idleBob);
+            ctx.rotate(state.gunAngle);
+            ctx.translate(0, recoilY);
+            ctx.scale(scale, scale);
+
+            // 1. Rear Ergonomic Grip & Receiver Chassis
+            const bodyGrad = ctx.createLinearGradient(-32, 0, 32, 0);
+            bodyGrad.addColorStop(0, '#162432');
+            bodyGrad.addColorStop(0.5, '#2b4257');
+            bodyGrad.addColorStop(1, '#121e2b');
+            ctx.fillStyle = bodyGrad;
+            ctx.beginPath();
+            ctx.roundRect(-24, -40, 48, 86, 14);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(140, 210, 255, 0.3)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            // 2. Pressurized Front Barrel & Nozzle
+            const barrelGrad = ctx.createLinearGradient(-14, 0, 14, 0);
+            barrelGrad.addColorStop(0, '#1c3144');
+            barrelGrad.addColorStop(0.5, '#466c8a');
+            barrelGrad.addColorStop(1, '#162636');
+            ctx.fillStyle = barrelGrad;
+            ctx.beginPath();
+            ctx.roundRect(-12, -138, 24, 62, 6);
+            ctx.fill();
+
+            // Nozzle tip with aqua glow ring
+            ctx.fillStyle = '#0e1a26';
+            ctx.beginPath();
+            ctx.roundRect(-15, -148, 30, 14, 4);
+            ctx.fill();
+            ctx.fillStyle = state.isFiring ? '#7ee8ff' : '#38bdf8';
+            ctx.fillRect(-13, -142, 26, 3);
+
+            // 3. PROMINENT TRANSPARENT ACRYLIC WATER TANK (Centerpiece)
+            const tankX = -22;
+            const tankY = -98;
+            const tankW = 44;
+            const tankH = 74;
+
+            ctx.save();
+            // Clip to rounded transparent acrylic tank interior
+            ctx.beginPath();
+            ctx.roundRect(tankX, tankY, tankW, tankH, 14);
+            ctx.clip();
+
+            // Subtle tinted glass back wall
+            ctx.fillStyle = 'rgba(180, 230, 255, 0.11)';
+            ctx.fillRect(tankX, tankY, tankW, tankH);
+
+            // Internal clear intake tube
+            ctx.strokeStyle = 'rgba(220, 245, 255, 0.42)';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(0, tankY);
+            ctx.lineTo(0, tankY + tankH - 8);
+            ctx.stroke();
+
+            // Dynamic sloshing transparent water inside the tank
+            const fillRatio = Math.max(0.03, state.water / state.maxWater);
+            const waterTopY = tankY + tankH * (1 - fillRatio);
+            const sloshOffset = state.tankSlosh * 18;
+
+            const waterGrad = ctx.createLinearGradient(tankX, waterTopY, tankX + tankW, tankY + tankH);
+            waterGrad.addColorStop(0, 'rgba(195, 242, 255, 0.32)');
+            waterGrad.addColorStop(0.5, 'rgba(120, 218, 255, 0.24)');
+            waterGrad.addColorStop(1, 'rgba(85, 195, 245, 0.36)');
+            ctx.fillStyle = waterGrad;
+
+            ctx.beginPath();
+            ctx.moveTo(tankX - 5, tankY + tankH + 5);
+            ctx.lineTo(tankX - 5, waterTopY - sloshOffset);
+            ctx.quadraticCurveTo(0, waterTopY + Math.sin(state.time * 7) * 2.5, tankX + tankW + 5, waterTopY + sloshOffset);
+            ctx.lineTo(tankX + tankW + 5, tankY + tankH + 5);
+            ctx.closePath();
+            ctx.fill();
+
+            // Bright crisp water meniscus line
+            ctx.strokeStyle = 'rgba(235, 252, 255, 0.85)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(tankX, waterTopY - sloshOffset);
+            ctx.quadraticCurveTo(0, waterTopY + Math.sin(state.time * 7) * 2.5, tankX + tankW, waterTopY + sloshOffset);
+            ctx.stroke();
+
+            // Rising tiny air bubbles inside the liquid
+            ctx.fillStyle = 'rgba(240, 252, 255, 0.65)';
+            for (const b of state.tankBubbles) {
+                const by = waterTopY + b.y * (tankY + tankH - waterTopY);
+                if (by > waterTopY + 3 && by < tankY + tankH - 3) {
+                    ctx.beginPath();
+                    ctx.arc(b.x, by, b.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+            ctx.restore();
+
+            // Acrylic Tank Outer Glossy Rim & Specular Reflection Streaks
+            ctx.strokeStyle = 'rgba(215, 246, 255, 0.72)';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.roundRect(tankX, tankY, tankW, tankH, 14);
+            ctx.stroke();
+
+            // Left curved glass specular streak
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+            ctx.lineWidth = 3;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(tankX + 6, tankY + 12);
+            ctx.lineTo(tankX + 6, tankY + tankH - 14);
+            ctx.stroke();
+
+            // Right subtle rim reflection
+            ctx.strokeStyle = 'rgba(200, 242, 255, 0.35)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(tankX + tankW - 6, tankY + 18);
+            ctx.lineTo(tankX + tankW - 6, tankY + tankH - 22);
+            ctx.stroke();
+
+            // Top tank cap
+            ctx.fillStyle = '#0ea5e9';
+            ctx.beginPath();
+            ctx.roundRect(-14, tankY - 8, 28, 10, 4);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function drawLensDrops() {
+            for (const ld of state.lensDrops) {
+                ctx.save();
+                ctx.globalAlpha = ld.alpha;
+                ctx.translate(ld.x, ld.y);
+
+                ctx.fillStyle = 'rgba(220, 248, 255, 0.16)';
+                ctx.strokeStyle = 'rgba(225, 248, 255, 0.6)';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.ellipse(0, 0, ld.r * 0.85, ld.r * 1.15, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+                ctx.beginPath();
+                ctx.arc(-ld.r * 0.25, -ld.r * 0.35, ld.r * 0.25, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function drawPopups() {
+            for (const pop of state.popups) {
+                const alpha = 1 - pop.age / pop.maxAge;
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, alpha);
+                ctx.font = `900 ${Math.round(18 * pop.scale)}px 'Segoe UI', Roboto, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.fillStyle = pop.color;
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
+                ctx.shadowBlur = 8;
+                ctx.fillText(pop.text, pop.x, pop.y);
+                ctx.restore();
+            }
+        }
+
+        function drawDamageVignette() {
+            if (state.damageFlash <= 0) return;
+            const grad = ctx.createRadialGradient(width * 0.5, height * 0.5, width * 0.2, width * 0.5, height * 0.5, width * 0.72);
+            grad.addColorStop(0, 'rgba(80, 255, 60, 0)');
+            grad.addColorStop(1, `rgba(90, 255, 70, ${state.damageFlash * 0.55})`);
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, width, height);
+        }
+
+        function render() {
+            ctx.save();
+
+            // Apply subtle screen micro-shake
+            if (state.shakeTime > 0) {
+                const mag = state.shakeIntensity * (state.shakeTime / 0.25);
+                ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+            }
+
+            drawEnvironment();
+            drawPuddles();
+
+            // Z-depth sort zombies so closer zombies render in front
+            const sortedZombies = [...state.zombies].sort((a, b) => a.z - b.z);
+            for (const zmb of sortedZombies) {
+                drawZombie(zmb);
+            }
+
+            drawSplashRings();
+
+            // Render green liquid explosion particles
+            for (const p of state.greenParticles) {
+                drawGreenParticle(p);
+            }
+
+            // Render transparent water droplets
+            for (const d of state.waterDrops) {
+                drawWaterDroplet(d);
+            }
+
+            drawWaterGun();
+            drawLensDrops();
+            drawPopups();
+            drawDamageVignette();
+
+            ctx.restore();
+        }
+
+        // =========================================================================
+        // 6. INPUT HANDLERS (Desktop Mouse + Mobile Touch)
+        // =========================================================================
+        function updatePointer(clientX, clientY) {
+            const rect = canvas.getBoundingClientRect();
+            state.pointerX = clientX - rect.left;
+            state.pointerY = clientY - rect.top;
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            if (state.mode !== 'playing') return;
+            sound.init();
+            updatePointer(e.clientX, e.clientY);
+            state.isFiring = true;
+            if (state.fireCooldown <= 0) fireWaterBurst();
+        });
+
+        window.addEventListener('pointermove', (e) => {
+            updatePointer(e.clientX, e.clientY);
+        });
+
+        window.addEventListener('pointerup', () => {
+            state.isFiring = false;
+        });
+
+        window.addEventListener('pointercancel', () => {
+            state.isFiring = false;
+        });
+
+        // Keyboard shortcuts (R to Refill, P/Esc to Pause)
+        window.addEventListener('keydown', (e) => {
+            if (state.mode === 'playing' && (e.key === 'r' || e.key === 'R')) {
+                instantRefill();
+            } else if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+                if (state.mode === 'playing') pauseGame();
+                else if (state.mode === 'paused') resumeGame();
+            }
+        });
+
+        function instantRefill() {
+            if (state.water >= state.maxWater) return;
+            sound.init();
+            state.water = state.maxWater;
+            state.tankSloshVel += 12;
+            sound.playRefill();
+            updateHUD();
+        }
+
+        function pauseGame() {
+            state.mode = 'paused';
+            state.isFiring = false;
+            pauseOverlay.classList.remove('hidden');
+        }
+
+        function resumeGame() {
+            state.mode = 'playing';
+            pauseOverlay.classList.add('hidden');
+        }
+
+        // UI Button Wiring
+        document.getElementById('start-btn').addEventListener('click', () => {
+            sound.init();
+            resetGame();
+            state.mode = 'playing';
+            startOverlay.classList.add('hidden');
+        });
+
+        document.getElementById('play-again-btn').addEventListener('click', () => {
+            sound.init();
+            resetGame();
+            state.mode = 'playing';
+            gameoverOverlay.classList.add('hidden');
+        });
+
+        document.getElementById('resume-btn').addEventListener('click', resumeGame);
+
+        document.getElementById('restart-from-pause-btn').addEventListener('click', () => {
+            sound.init();
+            resetGame();
+            state.mode = 'playing';
+            pauseOverlay.classList.add('hidden');
+        });
+
+        refillBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (state.mode === 'playing') instantRefill();
+        });
+
+        pauseBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (state.mode === 'playing') pauseGame();
+            else if (state.mode === 'paused') resumeGame();
+        });
+
+        muteBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            sound.init();
+            const muted = sound.toggleMute();
+            muteBtn.textContent = muted ? '🔇' : '🔊';
+        });
+
+        // =========================================================================
+        // 7. MAIN ANIMATION LOOP
+        // =========================================================================
+        let lastTime = 0;
+        function gameLoop(timestamp) {
+            const dt = Math.min(0.05, (timestamp - lastTime) / 1000 || 0.016);
+            lastTime = timestamp;
+
+            update(dt);
+            render();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = () => {
+            updateHUD();
+            requestAnimationFrame(gameLoop);
+        };
+    })();
+    </script>
+</body>
+</html>
